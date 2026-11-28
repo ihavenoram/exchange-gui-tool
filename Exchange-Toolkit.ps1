@@ -1,4 +1,4 @@
-# Exchange GUI Tool 1.2.2 - https://ihavenoram.com - https://github.com/ihavenoram/exchange-toolkit
+# Exchange GUI Tool 1.2.3 - https://ihavenoram.com - https://github.com/ihavenoram/exchange-gui-tool
 # MIT licence, (c) 2026 ihavenoram.com. If you publish something built on this, please credit ihavenoram.com.
 <#
     Exchange GUI Tool - on-premises Exchange Server checks (WinForms)
@@ -3842,6 +3842,17 @@ if ([string]::IsNullOrWhiteSpace($EngineSource)) {
 # ---------------------------------------------------------------------------
 #  UI state
 # ---------------------------------------------------------------------------
+function Test-EtkIsBackstage {
+    # ScreenConnect Backstage runs the tool as SYSTEM on its own interactive desktop.
+    # IHNR_BACKSTAGE=1 forces it on, for test renders only.
+    if ($env:IHNR_BACKSTAGE -eq '1') { return $true }
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        return ($id.User.Value -eq 'S-1-5-18' -and [Environment]::UserInteractive)
+    } catch { return $false }
+}
+$script:IsBackstage = Test-EtkIsBackstage
+
 $script:ScriptDir   = $(if ($PSScriptRoot) { $PSScriptRoot } else { [Environment]::GetFolderPath('Desktop') })
 $script:OutputDir   = Join-Path $script:ScriptDir 'Output'
 $script:Context     = Get-EtkHostContext
@@ -4642,16 +4653,34 @@ $script:runButtons = @()
 $script:form = New-Object System.Windows.Forms.Form
 $script:form.Text = ('Exchange GUI Tool {0}' -f (Get-EtkVersion))
 $script:form.Size = New-Object System.Drawing.Size(1280, 900)
-$script:form.MinimumSize = New-Object System.Drawing.Size(1280, 700)   # the right-anchored badge would overlap the progress bar below this
+# 1000 wide fits a ~1024 Backstage desktop. The badge sits on the first row (beside or
+# instead of Restart as administrator), so it no longer collides with the progress bar.
+$script:form.MinimumSize = New-Object System.Drawing.Size(1000, 700)
 $script:form.StartPosition = 'CenterScreen'
 $script:form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 
 $root = New-Object System.Windows.Forms.TableLayoutPanel
 $root.Dock = 'Fill'; $root.ColumnCount = 1; $root.RowCount = 3
+# One 100% column: without it the column auto-sizes to the widest child (the target bar
+# with its right-anchored controls) and runs past a window narrower than 1280.
+[void]$root.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 100)))
 [void]$root.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 112)))
 [void]$root.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Percent', 100)))
 [void]$root.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 140)))
 $script:form.Controls.Add($root)
+
+# Backstage's taskbar files this window under the PowerShell button (the GUI is hosted
+# by powershell.exe), so say how to still get a PowerShell window. Backstage only.
+# Added after $root so it docks first and takes the bottom edge.
+$script:psHintStrip = New-Object System.Windows.Forms.StatusStrip
+$psHintSpring = New-Object System.Windows.Forms.ToolStripStatusLabel
+$psHintSpring.Spring = $true
+$psHintLabel = New-Object System.Windows.Forms.ToolStripStatusLabel
+$psHintLabel.Text = 'For PowerShell: right-click the taskbar icon and choose "Launch Another Instance"'
+[void]$script:psHintStrip.Items.Add($psHintSpring)
+[void]$script:psHintStrip.Items.Add($psHintLabel)
+$script:psHintStrip.Visible = [bool]$script:IsBackstage
+$script:form.Controls.Add($script:psHintStrip)
 
 # --- Target bar ---
 $grpTarget = New-Object System.Windows.Forms.GroupBox
@@ -4689,7 +4718,6 @@ $script:btnCancel.Enabled = $false
 $script:progress = New-Object System.Windows.Forms.ProgressBar
 $script:progress.Size = New-Object System.Drawing.Size(150, 20)
 $script:lblStatus = New-EtkLabel 'Ready.'
-$script:lblStatus.MaximumSize = New-Object System.Drawing.Size(130, 18)   # never runs under the badge
 
 # Second row laid out left to right from each control's real width, so a
 # label is followed by its field with no dead space (fixed positions left a
@@ -4715,18 +4743,32 @@ foreach ($item in @(
     $w = $(if ($c -is [System.Windows.Forms.Label]) { $c.PreferredWidth } else { $c.Width })
     $x += $w + $item.gap
 }
+# The status text takes the rest of the row and stretches with the window (it ends in
+# "..." rather than running off the edge of a 1024-wide Backstage window).
+$script:lblStatus.AutoSize = $false
+$script:lblStatus.AutoEllipsis = $true
+$script:lblStatus.Size = New-Object System.Drawing.Size([Math]::Max(80, 1250 - $script:lblStatus.Left), 18)
+$script:lblStatus.Anchor = 'Top,Left,Right'
 $script:btnElevate = New-EtkButton 'Restart as administrator' 170 28 'VSS, shadow copies, the Security log and IIS need an elevated session.'
 $script:btnElevate.Location = New-Object System.Drawing.Point(1080, 20); $script:btnElevate.Anchor = 'Top,Right'
 $script:btnElevate.Visible = (-not $script:Context.elevated)
 $grpTarget.Controls.Add($script:btnElevate)
 # Overall indicator, visible from every tab. Colour = worst MEASURED area;
 # the tooltip carries the counts. Deliberately not a 0-100 score.
+# First row, right-anchored: beside Restart as administrator, or in its place when the
+# session is already elevated (always so in Backstage, which runs as SYSTEM).
+$badgeX = $(if ($script:Context.elevated) { 1080 } else { 900 })
 $script:lblBadge = New-Object System.Windows.Forms.Label
 $script:lblBadge.UseMnemonic = $false
 $script:lblBadge.AutoSize = $false
 $script:lblBadge.Size = New-Object System.Drawing.Size(170, 28)
-$script:lblBadge.Location = New-Object System.Drawing.Point(1080, 56)
+$script:lblBadge.Location = New-Object System.Drawing.Point($badgeX, 20)
 $script:lblBadge.Anchor = 'Top,Right'
+# The connection text ends where the badge starts, and stretches with the window.
+$script:lblConn.AutoSize = $false
+$script:lblConn.AutoEllipsis = $true
+$script:lblConn.Size = New-Object System.Drawing.Size([Math]::Max(80, $badgeX - 8 - $script:lblConn.Left), 18)
+$script:lblConn.Anchor = 'Top,Left,Right'
 $script:lblBadge.TextAlign = 'MiddleCenter'
 $script:lblBadge.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
 $script:lblBadge.ForeColor = [System.Drawing.Color]::White
@@ -4746,7 +4788,7 @@ $root.Controls.Add($script:tabs, 0, 1)
 $script:TabStatus = @{}
 $script:tabs.DrawMode = 'OwnerDrawFixed'
 $script:tabs.SizeMode = 'Fixed'
-$script:tabs.ItemSize = New-Object System.Drawing.Size(132, 26)
+$script:tabs.ItemSize = New-Object System.Drawing.Size(120, 26)   # all eight fit a 1024-wide window
 $script:tabs.Add_DrawItem({
     param($s, $e)
     try {
@@ -4771,6 +4813,7 @@ $tpOverview = New-EtkTabPage 'Overview'
 $tpOverview.Tag = 'overview'
 $ov = New-Object System.Windows.Forms.TableLayoutPanel
 $ov.Dock = 'Fill'; $ov.ColumnCount = 1; $ov.RowCount = 3
+[void]$ov.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 100)))
 [void]$ov.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 62)))
 # Placeholder height; Set-EtkVerdictGridHeight fits it to the rows, so the
 # results grid below starts right under the last area instead of after a gap.
@@ -5184,5 +5227,7 @@ if ($script:Context.exchangeInstalled) { Write-EtkLog 'Exchange is installed her
 else { Write-EtkLog 'Exchange is not installed on this machine. Type the Exchange server name and press Connect, or run the OS checks against this machine.' }
 Write-EtkLog 'Checks never change anything. Rows marked with a dot in the Act column offer an action, and the Fix tab holds service controls and quick fixes - each one shows its command and asks first.'
 
+# Backstage's desktop is the technician's whole view, so use all of it.
+if ($script:IsBackstage) { $script:form.WindowState = 'Maximized' }
 [void]$script:form.ShowDialog()
 $script:form.Dispose()

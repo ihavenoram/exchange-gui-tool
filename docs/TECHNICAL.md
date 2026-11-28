@@ -5,8 +5,10 @@
 A single-file WinForms tool (Windows PowerShell 5.1) for quick checks on an **on-premises Exchange Server**. Run it on the server, or point it at one from a workstation.
 
 ```
-Launch-Exchange-Toolkit.cmd          (run elevated on the server)
+exchange\Launch-Exchange-Toolkit.cmd          (run elevated on the server)
 ```
+
+`exchange\` is the drop-in: everything that runs, and nothing else, so that folder alone can be copied to the server (or `C:\temp` in a Backstage session). In Backstage (SYSTEM) the window opens maximised, and a strip at the bottom says how to get a PowerShell window back, since the GUI takes over the PowerShell taskbar button: right-click the taskbar icon and choose "Launch Another Instance".
 
 ## Why it exists
 
@@ -236,10 +238,10 @@ That run exposed nine bugs, all now fixed and covered by tests:
 
 | Path | Purpose |
 |---|---|
-| `Exchange-Toolkit.ps1` | The tool. `#region ENGINE` holds everything the worker and remote servers run; `-EngineOnly` loads it for tests. |
-| `Launch-Exchange-Toolkit.cmd` | Launcher: full-path `powershell.exe`, `-STA`, conhost so the console can be hidden on Windows 11. |
-| `Generate-ExchangeReport.ps1` | HTML report generator (GUI; `-NoGui` loads the functions only). Kept pure ASCII. |
-| `Launch-Exchange-Report.cmd` | Launcher for the generator, built the same way as the toolkit's. |
-| `Install-ExchangeToolkit.cmd`, `Install-ExchangeToolkit.ps1` | Installer. Double-click the `.cmd`: it asks for admin rights, copies the four runtime files and the icon to `C:\Scripts` (created if missing; each copy is hash-checked), and writes an "Exchange GUI Tool" shortcut to the all-users desktop, with the icon and **Run as administrator** set. Run it again to update. If `C:\Scripts` already exists and isn't owned by Administrators or SYSTEM, it warns and asks first: a folder a standard user owns lets them swap scripts that admins run elevated. It's a `.cmd` + `.ps1` pair, not one file, because packing PowerShell inside a `.cmd` means `Invoke-Expression`, which EDR tools flag. |
-| `ExchangeToolkit.ico` | The shortcut icon. |
-| `Output\` | Reports, evidence packs, action log (created on first use). |
+| `exchange\Exchange-Toolkit.ps1` | The tool. `#region ENGINE` holds everything the worker and remote servers run; `-EngineOnly` loads it for tests. |
+| `exchange\Launch-Exchange-Toolkit.cmd` | Launcher: full-path `powershell.exe`, `-STA`, conhost so the console can be hidden on Windows 11. |
+| `exchange\Generate-ExchangeReport.ps1` | HTML report generator (GUI; `-NoGui` loads the functions only). Kept pure ASCII. |
+| `exchange\Launch-Exchange-Report.cmd` | Launcher for the generator, built the same way as the toolkit's. |
+| `exchange\Install-ExchangeToolkit.cmd`, `exchange\Install-ExchangeToolkit.ps1` | Installer. Double-click the `.cmd`: it asks for admin rights, copies the four runtime files and the icon to `C:\Scripts` (created if missing; each copy is hash-checked), and writes an "Exchange GUI Tool" shortcut to the all-users desktop, with the icon and **Run as administrator** set. Run it again to update. If `C:\Scripts` already exists and isn't owned by Administrators or SYSTEM, it warns and asks first: a folder a standard user owns lets them swap scripts that admins run elevated. It's a `.cmd` + `.ps1` pair, not one file, because packing PowerShell inside a `.cmd` means `Invoke-Expression`, which EDR tools flag. |
+| `exchange\ExchangeToolkit.ico` | The shortcut icon. |
+| `exchange\Output\` | Reports, evidence packs, action log (created on first use). |

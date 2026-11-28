@@ -1,4 +1,4 @@
-# Exchange GUI Tool 1.2.2 - https://ihavenoram.com - https://github.com/ihavenoram/exchange-toolkit
+# Exchange GUI Tool 1.2.3 - https://ihavenoram.com - https://github.com/ihavenoram/exchange-gui-tool
 # MIT licence, (c) 2026 ihavenoram.com. If you publish something built on this, please credit ihavenoram.com.
 #Requires -Version 5.1
 <#
